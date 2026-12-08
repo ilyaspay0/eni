@@ -1,0 +1,13 @@
+{
+  "name": "e-ensmr",
+  "version": "1.0.0",
+  "description": "e-ENSMR : gestion pédagogique (appel QR, notes, jury, calendrier) avec comptes et base partagée",
+  "private": true,
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "seed": "node scripts/seed.js"
+  },
+  "engines": { "node": ">=18" },
+  "dependencies": { "@libsql/client": "^0.14.0" }
+}
