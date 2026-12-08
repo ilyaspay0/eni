@@ -1831,9 +1831,13 @@ async function enterApp(u) {
 }
 async function serverLogin(login, pw) { const r = await api('/api/login', { method: 'POST', body: { login, password: pw } }); if (!r || !r.ok) return renderLogin((r && r.error) || 'Connexion impossible.'); enterApp(r.user); }
 async function logout() { if (SYNC) { await pushNow(); await api('/api/logout', { method: 'POST' }); location.href = location.pathname; return; } ME = null; location.hash = ''; renderLogin(); }
+function renderSetup(msg) {
+  $('#app').innerHTML = `<div class="pt"><div class="card ptc"><div class="crest" style="color:var(--brand);margin-bottom:.8rem"><img src="${LOGO}" alt=""><span>e-ENSMR</span></div><h2 style="margin:0 0 .3rem">Première installation</h2><p class="mut" style="margin:0 0 1rem;font-size:.9rem">Aucun compte n’existe encore. Créez le compte de la direction pédagogique. La clé d’installation est la valeur de la variable <span class="mono">SETUP_KEY</span> définie sur Vercel.</p><form id="sf" style="display:grid;gap:.8rem"><label class="fld">Clé d’installation<input name="key" type="password" autocomplete="off" required></label><label class="fld">Identifiant<input name="login" value="DAP-01" autocomplete="username" required></label><label class="fld">Nom affiché<input name="name" value="Direction pédagogique"></label><label class="fld">Mot de passe (8 caractères min.)<input name="password" type="password" minlength="8" autocomplete="new-password" required></label><div class="err" id="se" role="alert">${esc(msg || '')}</div><button class="btn pri" type="submit">Créer le compte</button></form></div></div>`;
+  $('#sf').onsubmit = async e => { e.preventDefault(); const v = Object.fromEntries(new FormData(e.target)); const r = await api('/api/setup', { method: 'POST', body: v }); if (!r || !r.ok) return renderSetup((r && r.error) || 'Échec de la création.'); const l = await api('/api/login', { method: 'POST', body: { login: v.login, password: v.password } }); if (l && l.ok) enterApp(l.user); else location.reload(); };
+}
 async function bootApp() {
   const r = await api('/api/me');
-  if (r && r.server) { SYNC = true; return r.user ? enterApp(r.user) : renderLogin(); }
+  if (r && r.server) { SYNC = true; if (!r.user && r.setup) return renderSetup(); return r.user ? enterApp(r.user) : renderLogin(); }
   const h = ptHash(); if (h) renderPointage(h[0], h[1]); else renderLogin();
 }
 /* pages : mon compte et comptes */

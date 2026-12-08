@@ -40,7 +40,10 @@ Chaque utilisateur a son compte (enseignant, chef de département, direction pé
    - `TURSO_AUTH_TOKEN`
 3. Déployer (*Deploy*). Vous obtenez `https://votre-projet.vercel.app`.
 
-### 3. Premier compte de la direction
+### 3. Premier compte de la direction (méthode la plus simple, sans terminal)
+Ajoutez sur Vercel la variable `SETUP_KEY` (une longue phrase secrète), redéployez, puis ouvrez le site : un écran « Première installation » apparaît tant qu'aucun compte n'existe. Entrez la clé, choisissez l'identifiant et le mot de passe de la direction. L'écran disparaît ensuite ; supprimez `SETUP_KEY` de Vercel.
+
+### 3 bis. Autre méthode : en ligne de commande
 Depuis votre PC, dans ce dossier, avec les mêmes variables Turso :
 ```
 TURSO_DATABASE_URL="libsql://…" TURSO_AUTH_TOKEN="…" node scripts/seed.js DAP-01 "UnMotDePasseSolide" "Direction"
