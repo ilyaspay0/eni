@@ -1743,6 +1743,79 @@ const noStu = () => head('Votre fiche étudiant', 'Introuvable') + '<div class="
 vMe = guard(vMe, () => !!SMAP[ME.sid], noStu); vMesNotes = guard(vMesNotes, () => !!SMAP[ME.sid], noStu); vEdt = guard(vEdt, () => ME.role !== 'etu' || !!SMAP[ME.sid], noStu);
 vJury = guard(vJury, () => GROUPS.length > 0, () => head('Jury', 'Délibération de l’année') + '<div class="card"><div class="empty">Aucune classe pour le moment. Importez d’abord les étudiants (page Étudiants).</div></div>');
 
+/* ---------- v14 : jeu de données de démonstration complet (7 départements) ---------- */
+function enrichDemo() {
+  if (DB.rich) return;
+  const rng = mulberry(4242), pick = (a, n) => a[Math.floor(rng() * a.length)];
+  const short = { 'Sciences de la terre': 'ST', 'Mines': 'MN', 'Génie des Procédés Industriels': 'GP', 'Génie des Matériaux': 'MT', 'Électromécanique': 'EM', 'Informatique': 'IN', 'Génie Industriel': 'GI' };
+  /* classes et étudiants */
+  const NEWC = [['ESI', 'Mines'], ['AESS', 'Mines'], ['GE', 'Génie des Procédés Industriels'], ['MCQ', 'Génie des Matériaux'], ['EM', 'Électromécanique'], ['MI', 'Électromécanique'], ['GCM', 'Sciences de la terre']];
+  NEWC.forEach(([fil, dep]) => { const f = FILS.find(x => x.c === fil); DB.cls.push({ id: '2A-' + fil, annee: '2A', fil, lib: f.n, dep }); });
+  let n = DB.stu.length;
+  DB.cls.forEach((g, gi) => { if (DB.stu.some(s => s.grp === g.id)) return; for (let i = 0; i < 12; i++, n++) DB.stu.push({ id: 's' + n, mat: 'E-26' + pad(n + 1), nom: NOMS[(n * 7 + gi * 3) % 20], prenom: PRENOMS[(n * 11 + 5) % 20], grp: g.id, p: rng() }); });
+  rebuildS();
+  /* enseignants et chefs */
+  const SUR = ['Alaoui', 'Benani', 'Chraibi', 'Drissi', 'Fassi', 'Ghazi', 'Hajji', 'Iraqi', 'Jabri', 'Kettani', 'Lahlou', 'Mansouri', 'Naciri', 'Ouazzani', 'Qadiri', 'Raji', 'Sebti', 'Tazi', 'Zniber', 'Amrani', 'Bennis', 'Cherkaoui', 'Daoudi', 'El Fassi'];
+  let si = 0, pid = 900; const ADD = { 'Informatique': 1, 'Génie Industriel': 2, 'Génie des Procédés Industriels': 2, 'Mines': 2, 'Génie des Matériaux': 2, 'Électromécanique': 2, 'Sciences de la terre': 2 };
+  Object.entries(ADD).forEach(([dep, k]) => { for (let i = 0; i < k; i++) DB.prof['P-0' + (++pid)] = { nom: 'Pr. ' + SUR[si++ % SUR.length], dep }; });
+  const CHEFS = { 'CH-TERRE': 'Sciences de la terre', 'CH-MINES': 'Mines', 'CH-GPI': 'Génie des Procédés Industriels', 'CH-MAT': 'Génie des Matériaux', 'CH-EM': 'Électromécanique' };
+  Object.entries(CHEFS).forEach(([id, dep]) => { USERS[id] = { role: 'chef', nom: 'Chef du département', sub: 'Chef du département ' + dep, dep }; });
+  syncProf();
+  /* salles */
+  let ri = DB.salles.length;
+  Object.entries(short).forEach(([dep, sh]) => { if (dep === 'Informatique') return; [['Salle ' + sh + '-1', 'Salle', 40], ['Salle ' + sh + '-2', 'Salle', 40], ['Labo ' + sh + '-1', 'Labo', 24], ['Labo ' + sh + '-2', 'Labo', 24]].forEach(([nom, type, cap]) => DB.salles.push({ id: 'r' + (++ri), nom, type, cap, dep })); });
+  DB.salles.push({ id: 'r' + (++ri), nom: 'Amphi A', type: 'Amphi', cap: 150, dep: '' });
+  /* éléments du catalogue, affectés par les chefs aux enseignants (le dernier élément de chaque nouvelle classe reste à affecter) */
+  const LAB = /Caractérisation|Topographie|Électronique|Machines électriques|Automatique|Simulation|réaction|Contrôle non|Traitement des eaux|Capteurs|Hydraulique|Automatisme|Opérations/;
+  const CAT = {
+    '2A-GCM': [['Géologie de l’ingénieur', 'Géosciences', 30], ['Mécanique des sols', 'Géotechnique', 30], ['Topographie et SIG', 'Géomatique', 24], ['Résistance des matériaux', 'Génie civil', 36], ['Hydrogéologie', 'Géosciences', 24]],
+    '2A-ESI': [['Gestion des risques industriels', 'Sécurité', 30], ['Hygiène et sécurité au travail', 'Sécurité', 24], ['Droit de l’environnement', 'Environnement', 24], ['Traitement des eaux', 'Environnement', 30], ['Audit environnemental', 'Environnement', 24]],
+    '2A-AESS': [['Exploitation à ciel ouvert', 'Exploitation', 36], ['Minéralurgie', 'Exploitation', 30], ['Mécanique des roches', 'Géotechnique', 30], ['Abattage et explosifs', 'Exploitation', 24], ['Ventilation minière', 'Exploitation', 24]],
+    '2A-GE': [['Thermodynamique appliquée', 'Énergétique', 36], ['Transferts thermiques', 'Énergétique', 30], ['Énergies renouvelables', 'Énergétique', 30], ['Machines thermiques', 'Énergétique', 30], ['Réseaux de chaleur', 'Énergétique', 24]],
+    '2A-IPI': [['Génie de la réaction chimique', 'Génie des procédés', 36], ['Opérations unitaires', 'Génie des procédés', 36], ['Simulation des procédés', 'Génie des procédés', 30]],
+    '2A-MCQ': [['Science des matériaux', 'Matériaux', 36], ['Métallurgie physique', 'Matériaux', 30], ['Contrôle non destructif', 'Qualité', 30], ['Statistique et SPC', 'Qualité', 24], ['Caractérisation des matériaux', 'Matériaux', 30]],
+    '2A-EM': [['Électronique de puissance', 'Électrotechnique', 36], ['Machines électriques', 'Électrotechnique', 36], ['Automatique', 'Automatique', 30], ['Mécanique vibratoire', 'Mécanique', 30], ['Capteurs et instrumentation', 'Automatique', 24]],
+    '2A-MI': [['Maintenance préventive', 'Maintenance', 30], ['GMAO', 'Maintenance', 24], ['Fiabilité et sûreté', 'Maintenance', 30], ['Diagnostic des défaillances', 'Maintenance', 30], ['Hydraulique industrielle', 'Mécanique', 24]],
+    '2A-GI': [['Recherche opérationnelle', 'Gestion industrielle', 36], ['Gestion de la qualité', 'Gestion industrielle', 30], ['Logistique', 'Gestion industrielle', 30]],
+    '2A-GINF': [['Génie logiciel', 'Programmation et algorithmique', 30], ['Architecture des ordinateurs', 'Systèmes', 30]],
+    '2A-GP': [['Automatisme industriel', 'Automatique', 30]]
+  };
+  const rr = {}, newAff = []; let k = 100;
+  Object.entries(CAT).forEach(([g, L]) => {
+    const dep = DB.cls.find(c => c.id === g).dep, teach = depTeachers(dep), isNew = NEWC.some(x => '2A-' + x[0] === g) || g === '2A-IPI';
+    L.forEach(([m, mod, h], i) => {
+      const id = ++k, cat = { id: 'c' + id, mod, m, g, h, dep }; DB.cat.push(cat);
+      if (isNew && i === L.length - 1 && g !== '2A-IPI') return; // reste à affecter par le chef
+      rr[dep] = ((rr[dep] || 0) + 1); const p = teach[rr[dep] % teach.length];
+      const a = { id: 'a' + id, cid: 'c' + id, need: LAB.test(m) ? 'Labo' : 'Salle', mod, m, g, p, h }; DB.aff.push(a); newAff.push(a);
+    });
+  });
+  /* disponibilités (créneaux indisponibles) */
+  Object.keys(PROFS).forEach(p => { if (DB.dispo[p]) return; const u = []; for (let i = 0; i < 4; i++) u.push((1 + Math.floor(rng() * 5)) + '-' + Math.floor(rng() * 4)); DB.dispo[p] = [...new Set(u)]; });
+  /* emplois du temps générés pour chaque département */
+  const rep = [];
+  DEPS.forEach(dep => { const G = generate(dep, 'fill', 1); EDT.push(...G.out); rep.push(dep + ' : ' + G.out.length + ' placées, ' + G.miss.length + ' non placées'); });
+  window.__genRep = rep;
+  /* présences passées (6 semaines) pour les séances sans enregistrement, journaux et notes */
+  const t = parseD(TODAY), r2 = mulberry(88), newKeys = [];
+  for (let back = 1; back <= 42; back++) {
+    const d = new Date(t); d.setDate(d.getDate() - back); const wd = d.getDay(); if (wd === 0 || wd === 6) continue;
+    EDT.filter(e => e.d === wd).forEach(e => { const key = sessKey(dkey(d), e.s, e.g); if (DB.rec[key]) return; const st = {};
+      DB.stu.filter(s => s.grp === e.g).forEach(s => { const x = r2(), pa = .02 + s.p * s.p * s.p * .2; st[s.id] = x < pa ? 'A' : x < pa + .035 ? 'J' : x < pa + .09 ? 'R' : 'P'; });
+      DB.rec[key] = { st, locked: true }; newKeys.push(key); });
+  }
+  const cnt2 = {}, r3 = mulberry(9);
+  newKeys.sort().forEach(key => { const x = entriesOf(key); if (!x.e) return; const a = DB.aff.find(a => a.m === x.e.m && a.g === x.e.g && a.p === x.e.p); if (!a || r3() < .15) return;
+    const i = cnt2[a.id] = (cnt2[a.id] || 0) + 1; DB.jr.push({ id: 'jx' + DB.jr.length, aff: a.id, key, date: x.date, h: 2, type: ['Cours', 'TD', 'Cours', 'TP'][i % 4], contenu: a.m + ' : chapitre ' + i }); });
+  const dd = nn => { const d = parseD(TODAY); d.setDate(d.getDate() + nn); return dkey(d); };
+  DEPS.forEach((dep, di) => { newAff.filter(a => PDEP[a.p] === dep).slice(0, 2).forEach((a, j) => {
+    const notes = { c1: {}, c2: {}, ex: {} }, comps = j ? ['c1'] : ['c1', 'ex'];
+    DB.stu.filter(s => s.grp === a.g).forEach(s => comps.forEach(c => { notes[c][s.id] = Math.max(0, Math.min(20, Math.round((5 + r3() * 11 + (.5 - s.p) * 3) * 4) / 4)); }));
+    DB.ev[a.id] = { cfg: true, nc: 1, as: true, pct: { c1: 20, as: 20, ex: 60 }, notes, pub: !j, pubAt: TODAY, dl: dd(3) }; }); });
+  DB.rich = true;
+}
+enrichDemo();
+
 /* ---------- mode serveur : comptes, synchronisation, appel QR partagé ---------- */
 const DEMO_DB = DB;
 let LAST = new Map(), TS = 0, USL = null, MUST = false, pollT = null, pushT = null, pushing = false, dirty = false;
@@ -1831,13 +1904,34 @@ async function enterApp(u) {
 }
 async function serverLogin(login, pw) { const r = await api('/api/login', { method: 'POST', body: { login, password: pw } }); if (!r || !r.ok) return renderLogin((r && r.error) || 'Connexion impossible.'); enterApp(r.user); }
 async function logout() { if (SYNC) { await pushNow(); await api('/api/logout', { method: 'POST' }); location.href = location.pathname; return; } ME = null; location.hash = ''; renderLogin(); }
+/* page de pointage publique (sans connexion) */
+const _rpDemo = renderPointage;
+renderPointage = function (sid, tok) { return SYNC ? ptSrv(sid, tok) : _rpDemo(sid, tok); };
+async function ptSrv(sid, tok) {
+  $('#app').innerHTML = ptShell('<p class="mut">Chargement…</p>');
+  const r = await api('/api/pt/session?id=' + encodeURIComponent(sid)), S = r && r.ok ? r.session : null;
+  if (!S) return $('#app').innerHTML = ptShell('<p><b>Cet appel est terminé ou introuvable.</b></p><p class="mut">Demandez à l’enseignant de relancer l’appel, puis scannez de nouveau le QR code.</p>');
+  let lock = null; try { lock = JSON.parse(localStorage.getItem('ensmr-pt-' + sid) || 'null'); } catch (e) { }
+  if (lock && Date.now() - lock.t < 6 * 3600e3) return $('#app').innerHTML = ptShell(`<p><b>Présence déjà enregistrée</b> pour ${esc(lock.n)} à ${esc(lock.time)}.</p><p class="mut">Vous ne pouvez pas pointer une seconde fois.</p>`);
+  const list = [...S.stu].sort((a, b) => a.n.localeCompare(b.n));
+  $('#app').innerHTML = ptShell(`<p class="mut" style="margin:0 0 1rem">${esc(S.mod || 'Séance')} · ${esc(S.grp)} · ${fmtD(S.date)}</p><form id="ptf" style="display:grid;gap:1rem"><label class="fld">Votre nom<select id="ptn" required><option value="">Choisissez votre nom</option>${list.map(s => `<option value="${esc(s.id)}">${esc(s.n)}</option>`).join('')}</select></label><div class="err" id="pte" role="alert"></div><button class="btn pri" id="ptb" type="submit">Confirmer ma présence</button></form>`);
+  $('#ptf').onsubmit = async e => {
+    e.preventDefault(); const b = $('#ptb'); b.disabled = true; b.textContent = 'Envoi…'; const id = $('#ptn').value, n = list.find(s => s.id === id).n, bad = m => { $('#pte').textContent = m; b.disabled = false; b.textContent = 'Confirmer ma présence'; };
+    const dev = (() => { try { let d = localStorage.getItem('ensmr-dev'); if (!d) { d = rtok() + rtok(); localStorage.setItem('ensmr-dev', d); } return d; } catch (x) { return 'x' + rtok(); } })();
+    const m = await api('/api/pt/mark', { method: 'POST', body: { sid, stu: id, tok, dev } }); if (!m || !m.ok) return bad((m && m.reason) || 'Envoi impossible. Réessayez.');
+    let v = null; for (let i = 0; i < 18 && !v; i++) { await new Promise(r => setTimeout(r, 700)); const x = await api('/api/pt/verdict?pid=' + encodeURIComponent(m.pid)); if (x && x.verdict) v = x.verdict; }
+    if (!v) return bad('L’enseignant ne répond pas. Vérifiez que son appel QR est toujours ouvert.');
+    if (v.ok) { try { localStorage.setItem('ensmr-pt-' + sid, JSON.stringify({ n, time: v.time, t: Date.now() })); } catch (x) { } $('#app').innerHTML = ptShell(`<p style="font-size:1.1rem"><b>Présence enregistrée</b></p><p class="mut">${esc(n)} · ${esc(v.time)}</p>`); }
+    else bad(v.reason || 'Pointage refusé.');
+  };
+}
 function renderSetup(msg) {
   $('#app').innerHTML = `<div class="pt"><div class="card ptc"><div class="crest" style="color:var(--brand);margin-bottom:.8rem"><img src="${LOGO}" alt=""><span>e-ENSMR</span></div><h2 style="margin:0 0 .3rem">Première installation</h2><p class="mut" style="margin:0 0 1rem;font-size:.9rem">Aucun compte n’existe encore. Créez le compte de la direction pédagogique. La clé d’installation est la valeur de la variable <span class="mono">SETUP_KEY</span> définie sur Vercel.</p><form id="sf" style="display:grid;gap:.8rem"><label class="fld">Clé d’installation<input name="key" type="password" autocomplete="off" required></label><label class="fld">Identifiant<input name="login" value="DAP-01" autocomplete="username" required></label><label class="fld">Nom affiché<input name="name" value="Direction pédagogique"></label><label class="fld">Mot de passe (8 caractères min.)<input name="password" type="password" minlength="8" autocomplete="new-password" required></label><div class="err" id="se" role="alert">${esc(msg || '')}</div><button class="btn pri" type="submit">Créer le compte</button></form></div></div>`;
   $('#sf').onsubmit = async e => { e.preventDefault(); const v = Object.fromEntries(new FormData(e.target)); const r = await api('/api/setup', { method: 'POST', body: v }); if (!r || !r.ok) return renderSetup((r && r.error) || 'Échec de la création.'); const l = await api('/api/login', { method: 'POST', body: { login: v.login, password: v.password } }); if (l && l.ok) enterApp(l.user); else location.reload(); };
 }
 async function bootApp() {
   const r = await api('/api/me');
-  if (r && r.server) { SYNC = true; if (!r.user && r.setup) return renderSetup(); return r.user ? enterApp(r.user) : renderLogin(); }
+  if (r && r.server) { SYNC = true; { const h = ptHash(); if (h) return renderPointage(h[0], h[1]); } if (!r.user && r.setup) return renderSetup(); return r.user ? enterApp(r.user) : renderLogin(); }
   const h = ptHash(); if (h) renderPointage(h[0], h[1]); else renderLogin();
 }
 /* pages : mon compte et comptes */
