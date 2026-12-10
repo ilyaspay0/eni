@@ -1840,15 +1840,15 @@ async function loadState() {
 }
 function syncSoon() { dirty = true; clearTimeout(pushT); pushT = setTimeout(pushNow, 600); }
 async function pushNow() {
-  if (!SYNC || !ME) return; if (pushing) return syncSoon(); pushing = true; dirty = false; setSync('busy');
+  if (!SYNC || !ME) return true; if (pushing) { syncSoon(); return false; } pushing = true; dirty = false; setSync('busy');
   try {
     const cur = flat(DB), ops = [], upd = [];
     cur.forEach(([c, k, x, o], key) => { const s = JSON.stringify(x); if (LAST.get(key) !== s) { if (ME.role === 'adm' || key !== 'cal' + SEP + '_') { ops.push({ c, k, v: x, o }); upd.push([key, s]); } } });
     LAST.forEach((s, key) => { if (!cur.has(key)) { const [c, k] = key.split(SEP); ops.push({ c, k, v: null }); upd.push([key, null]); } });
-    if (!ops.length) return setSync('ok');
+    if (!ops.length) { setSync('ok'); return true; }
     let rej = 0;
-    for (let i = 0; i < ops.length; i += 400) { const r = await api('/api/push', { method: 'POST', body: { ops: ops.slice(i, i + 400) } }); if (!r || !r.ok) { if (r && r.status === 401) return sessionLost(); setSync('off'); toast('Enregistrement impossible : connexion perdue. Nouvel essai…'); dirty = true; return; } rej += (r.rejected || []).length; }
-    upd.forEach(([k, s]) => s === null ? LAST.delete(k) : LAST.set(k, s)); setSync('ok');
+    for (let i = 0; i < ops.length; i += 400) { const r = await api('/api/push', { method: 'POST', body: { ops: ops.slice(i, i + 400) } }); if (!r || !r.ok) { if (r && r.status === 401) { sessionLost(); return false; } setSync('off'); toast('Enregistrement impossible : ' + ((r && r.error) || 'connexion perdue') + '. Nouvel essai…'); dirty = true; return false; } rej += (r.rejected || []).length; }
+    upd.forEach(([k, s]) => s === null ? LAST.delete(k) : LAST.set(k, s)); setSync('ok'); return true;
     if (rej) { toast('Certaines modifications ne sont pas autorisées pour votre compte et ont été annulées.'); await loadState(); render(); }
   } finally { pushing = false; if (dirty) setTimeout(syncSoon, 3000); }
 }
@@ -1986,7 +1986,10 @@ document.addEventListener('click', async e => {
   if (b.id === 'bkdl') { dl('sauvegarde-ensmr-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify({ app: 'e-ENSMR', version: 1, date: new Date().toISOString(), db: DB })); return; }
   if (b.id === 'accstu') { const have = new Set((Array.isArray(USL) ? USL : []).map(u => u.login)), rows = STUDENTS.filter(s => !have.has(String(s.mat).toUpperCase())).map(s => ({ role: 'etu', login: s.mat, name: s.prenom + ' ' + s.nom, ref: s.id })); b.disabled = true; const r = await api('/api/users/import', { method: 'POST', body: { rows } }); if (!r || !r.ok) { b.disabled = false; return toast('Échec de la création.'); } const cls = Object.fromEntries(STUDENTS.map(s => [String(s.mat).toUpperCase(), s.grp])); kdl('Comptes-etudiants.xlsx', [['identifiant (matricule)', 'nom', 'classe', 'mot de passe initial'], ...r.created.map(c => [c.login, c.name, cls[c.login] || '', c.password])]); USL = null; toast(r.created.length + ' comptes créés. Remettez les mots de passe aux étudiants.'); render(); }
   if (b.dataset.ureset) { if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Confirmer'; return; } const r = await api('/api/users/reset', { method: 'POST', body: { login: b.dataset.ureset } }); if (!r || !r.ok) return toast((r && r.error) || 'Échec.'); kdl('Mot-de-passe-' + slug(r.login) + '.xlsx', [['identifiant', 'mot de passe initial'], [r.login, r.password]]); toast('Nouveau mot de passe pour ' + r.login + ' : ' + r.password); USL = null; render(); }
-  if (b.id === 'loaddemo') { if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Confirmer le chargement'; return; } b.disabled = true; DB = JSON.parse(JSON.stringify(DEMO_DB)); DB.pref = {}; rebuildGlobals(); save();
+  if (b.id === 'loaddemo') { if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Confirmer le chargement'; return; } b.disabled = true; DB = JSON.parse(JSON.stringify(DEMO_DB)); DB.pref = {}; rebuildGlobals(); clearTimeout(pushT); b.textContent = 'Enregistrement des données…';
+    let okp = false; for (let t = 0; t < 4 && !okp; t++) { while (pushing) await new Promise(r => setTimeout(r, 300)); okp = await pushNow(); if (!okp) await new Promise(r => setTimeout(r, 1500)); }
+    const chk = okp ? await api('/api/state') : null, nIt = chk && chk.items ? Object.keys(chk.items).length : 0;
+    if (!okp || nIt < 500) { b.disabled = false; b.textContent = 'Réessayer le chargement'; b.dataset.armed = ''; return toast('Les données de démonstration n’ont pas été enregistrées sur le serveur (' + nIt + ' éléments reçus). Réessayez ; si cela se répète, envoyez-moi ce message.'); }
     const rows = [...Object.entries(DB.prof).map(([id, p]) => ({ role: 'prof', login: id, name: p.nom, dep: p.dep, ref: id })), ...Object.entries(USERS).filter(([, u]) => u.role === 'chef').map(([id, u]) => ({ role: 'chef', login: id, name: 'Chef ' + u.dep, dep: u.dep, ref: id })), ...STUDENTS.map(s => ({ role: 'etu', login: s.mat, name: s.prenom + ' ' + s.nom, ref: s.id }))].map(r => ({ ...r, password: DEMO_PW }));
     const r = await api('/api/users/import', { method: 'POST', body: { rows, keepPw: true } }); USL = null;
     toast(r && r.ok ? 'Données de test chargées et ' + r.created.length + ' comptes créés (mot de passe : ' + DEMO_PW + ').' : 'Données chargées, mais la création des comptes a échoué.'); render(); }
