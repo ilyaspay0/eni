@@ -136,6 +136,7 @@ td.wrap{white-space:normal}
 .seg button.on[data-c="P"]{background:var(--ok);color:#fff}
 .seg button.on[data-c="A"]{background:var(--abs);color:#fff}
 .seg button.on[data-c="R"]{background:var(--ret);color:#fff}
+.seg button.on[data-c="J"]{background:var(--jus);color:#fff}
 .seg button[disabled]{cursor:default}
 .seg button[disabled]:not(.on){opacity:.45}
 .nm b{display:block;font-weight:500}
@@ -526,9 +527,10 @@ function gauge(v, label) {
 let ME = null, VIEW = null, SEL = null, toastT;
 const toast = m => { document.querySelectorAll('.toast').forEach(e => e.remove()); const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = m; document.body.appendChild(t); clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 2600); };
 const myGroups = () => ME.role === 'adm' ? GROUPS.map(g => g.id) : ME.role === 'etu' ? [SMAP[ME.sid].grp] : [...new Set(EDT.filter(e => e.p === ME.id).map(e => e.g))];
-const pending = () => DB.dem.filter(d => d.statut === 'attente').length;
+const demMine = d => ME && ME.role === 'prof' && (d.type === 'copie' ? (DB.aff.find(a => a.id === d.aff) || {}).p === ME.id : ((entriesOf(d.key) || {}).e || {}).p === ME.id);
+const pending = () => DB.dem.filter(d => d.statut === 'attente' && demMine(d)).length;
 const NAV = {
-  prof: [['tableau', 'Tableau de bord', 'home'], ['appel', 'Feuille d’appel', 'check'], ['journal', 'Journal de séance', 'book'], ['notes', 'Notes', 'grade'], ['edt', 'Emploi du temps', 'cal'], ['dispos', 'Disponibilités', 'clock'], ['demandes', 'Réclamations', 'inbox'], ['etudiants', 'Étudiants', 'users']],
+  prof: [['tableau', 'Tableau de bord', 'home'], ['appel', 'Feuille d’appel', 'check'], ['journal', 'Journal de séance', 'book'], ['notes', 'Notes', 'grade'], ['edt', 'Emploi du temps', 'cal'], ['dispos', 'Disponibilités', 'clock'], ['demandes', 'Demandes', 'inbox'], ['etudiants', 'Étudiants', 'users']],
   chef: [['modules', 'Affectations', 'mod'], ['edtgen', 'Génération', 'gen'], ['edt', 'Emplois du temps', 'cal'], ['salles', 'Salles', 'door'], ['dispos', 'Disponibilités', 'clock']],
   etu: [['assiduite', 'Mon assiduité', 'home'], ['mesnotes', 'Mes notes', 'grade'], ['edt', 'Emploi du temps', 'cal']],
   adm: [['tableau', 'Tableau de bord', 'home'], ['modules', 'Éléments', 'mod'], ['notes', 'Notes', 'grade'], ['etudiants', 'Étudiants', 'users'], ['demandes', 'Demandes', 'inbox'], ['edt', 'Emploi du temps', 'cal']]
@@ -597,7 +599,7 @@ function todayList(editable) {
   return list.map(e => {
     const k = sessKey(TODAY, e.s, e.g), r0 = DB.rec[k], r = r0 && (r0.locked || Object.keys(r0.st).length) ? r0 : null, st = !r ? '<span class="pill p-n">À faire</span>' : r.locked ? '<span class="pill p-P">Verrouillée</span>' : '<span class="pill p-w">Brouillon</span>';
     return `<div class="sess"><span class="t">${SLOTS[e.s]}</span><div class="m"><b>${esc(e.m)}</b><span class="mut">${e.g} · ${esc(e.r)}${ME.role === 'adm' ? ' · ' + esc(PROFS[e.p]) : ''}</span></div>${st}
-    ${editable && ME.role === 'prof' ? `<button class="btn sm pri" data-open="${k}">${r && r.locked ? 'Consulter' : 'Faire l’appel'}</button>` : ''}</div>`;
+    ${editable && ME.role === 'prof' ? `<button class="btn sm pri" data-open="${k}">${r && r.locked ? 'Modifier' : 'Faire l’appel'}</button>` : ''}</div>`;
   }).join('');
 }
 function alertTable(groups, limit = 6) {
@@ -616,7 +618,7 @@ function vProf() {
 function vAdmin() {
   const all = stats(() => true), gs = GROUPS.map(g => ({ l: g.id, v: stats(sid => SMAP[sid].grp === g.id).abs }));
   const al = STUDENTS.filter(s => alertLevel(perStudent(s.id))).length;
-  return head('Tableau de bord', `Vue d’ensemble · ${STUDENTS.length} étudiants · ${GROUPS.length} classes`) + semBand() + `<div class="grid kpis">${kpi(all.pres.toFixed(1) + '%', 'taux de présence')}${kpi(all.A, 'absences non justifiées')}${kpi(al, 'étudiants en alerte', al ? 'warn' : '')}${kpi(pending(), 'demandes à traiter', pending() ? 'warn' : '')}${kpi(DB.aff.filter(a => prog(a).st === 'rt').length, 'modules en retard', DB.aff.some(a => prog(a).st === 'rt') ? 'warn' : '')}</div>
+  return head('Tableau de bord', `Vue d’ensemble · ${STUDENTS.length} étudiants · ${GROUPS.length} classes`) + semBand() + `<div class="grid kpis">${kpi(all.pres.toFixed(1) + '%', 'taux de présence')}${kpi(all.A, 'absences non justifiées')}${kpi(al, 'étudiants en alerte', al ? 'warn' : '')}${kpi(DB.dem.filter(d => d.statut === 'attente').length, 'demandes en cours (traitées par les enseignants)', '')}${kpi(DB.aff.filter(a => prog(a).st === 'rt').length, 'modules en retard', DB.aff.some(a => prog(a).st === 'rt') ? 'warn' : '')}</div>
   <div class="grid two" style="margin-top:1rem"><div class="card"><h3>Absences non justifiées par groupe</h3>${barChart(gs)}</div><div class="card"><h3>Présence par semaine</h3>${lineChart(weekly(() => true))}</div></div>
   <div class="card" style="margin-top:1rem"><h3>Absences par créneau</h3>${heat()}</div>${valCard()}
   <div class="card" style="margin-top:1rem"><h3>Avancement des modules <span class="mut" style="font-weight:400;font-size:.8rem">trait = avancement attendu</span></h3>${modList([...DB.aff].sort((x, y) => prog(x).diff - prog(y).diff).slice(0, 6), true)}</div>
@@ -646,21 +648,21 @@ function vAppel() {
   if (!opts.length) return head('Feuille d’appel', 'Aucune séance sur les 7 derniers jours') + `<div class="card"><div class="empty">Pas de séance à saisir : ${esc(closedWhy(TODAY) || 'aucun cours planifié')}. Consultez le calendrier.</div></div>`;
   if (!SEL || !SEL.k || !opts.find(o => o.k === SEL.k)) SEL = { ...(SEL || {}), k: (opts.find(o => o.d === TODAY) || opts[0]).k };
   const o = opts.find(o => o.k === SEL.k), e = o.e, studs = STUDENTS.filter(s => s.grp === e.g), r = DB.rec[o.k] || (DB.rec[o.k] = { st: {}, locked: false, fresh: true });
-  const ro = r.locked, c = { P: 0, A: 0, J: 0, R: 0, '': 0 }; studs.forEach(s => c[r.st[s.id] || '']++);
+  const ro = ME.role !== 'prof', c = { P: 0, A: 0, J: 0, R: 0, '': 0 }; studs.forEach(s => c[r.st[s.id] || '']++);
   return head('Feuille d’appel', `${fmtD(o.d)} · ${SLOTS[e.s]} · ${esc(e.r)}`, `<label class="fld" style="min-width:min(100%,24rem)">Séance<select id="ssel">${opts.map(x => `<option value="${x.k}" ${x.k === o.k ? 'selected' : ''}>${fmtD(x.d)} · ${SLOTS[x.e.s].slice(0, 5)} · ${x.e.g} · ${esc(x.e.m)}</option>`).join('')}</select></label>`) +
-    (ro ? `<div class="notice">Séance verrouillée. Pour corriger une saisie, envoyez une réclamation à l’administration.</div>` : '') +
+    '' +
     (ro ? '' : modeCard()) + (amode() === 'manual' ? '' : qrCard(o, e, ro)) + `<div class="card"><h3>${esc(e.m)} <span class="mut mono">${e.g}</span></h3>
     <div class="bar-sum"><span class="pill p-P tnum">${c.P} présents</span><span class="pill p-A tnum">${c.A} absents</span><span class="pill p-R tnum">${c.R} en retard</span><span class="pill p-J tnum">${c.J} justifiés</span>${c[''] ? `<span class="pill p-n tnum">${c['']} non marqués</span>` : ''}</div>
     ${studs.map(s => { const v = r.st[s.id] || ''; return `<div class="rowst"><span class="av">${esc(s.prenom[0] + s.nom[0])}</span><div class="nm"><b>${esc(s.prenom)} ${esc(s.nom)}</b><span class="mut mono">${s.mat}</span></div>
-      <div class="seg" role="group" aria-label="Statut de ${esc(s.prenom)} ${esc(s.nom)}">${['P', 'A', 'R'].map(x => `<button data-st="${s.id}" data-c="${x}" class="${v === x ? 'on' : ''}" aria-pressed="${v === x}" ${ro || amode() === 'qr' ? 'disabled' : ''}>${x === 'P' ? 'Présent' : x === 'A' ? 'Absent' : 'Retard'}</button>`).join('')}</div>
-      ${v === 'J' ? '<span class="pill p-J">Justifié</span>' : ''}${srcPill(r, s.id)}${ro && ['A', 'J'].includes(v) && o.d !== TODAY ? `<button class="btn sm" data-rec="${s.id}">Réclamer</button>` : ''}</div>`; }).join('')}
-    ${ro ? '' : `<div class="tools-r" style="margin-top:1rem">${amode() === 'qr' ? '' : '<button class="btn" id="allp">Tous présents</button>'}${amode() !== 'manual' ? '<button class="btn" id="qrabs">Marquer absents les non-pointés</button>' : ''}<button class="btn pri" id="lock" ${c[''] ? 'disabled' : ''}>Enregistrer et verrouiller</button></div>${c[''] ? '<p class="mut" style="font-size:.82rem;margin:.6rem 0 0">Marquez tous les étudiants pour pouvoir verrouiller.</p>' : ''}`}
+      <div class="seg" role="group" aria-label="Statut de ${esc(s.prenom)} ${esc(s.nom)}">${['P', 'A', 'R', 'J'].map(x => `<button data-st="${s.id}" data-c="${x}" class="${v === x ? 'on' : ''}" aria-pressed="${v === x}" ${ro ? 'disabled' : ''}>${x === 'P' ? 'Présent' : x === 'A' ? 'Absent' : x === 'R' ? 'Retard' : 'Justifié'}</button>`).join('')}</div>
+      ${srcPill(r, s.id)}</div>`; }).join('')}
+    ${ro ? '' : `<div class="tools-r" style="margin-top:1rem">${amode() === 'qr' ? '' : '<button class="btn" id="allp">Tous présents</button>'}${amode() !== 'manual' ? '<button class="btn" id="qrabs">Marquer absents les non-pointés</button>' : ''}<button class="btn pri" id="lock">${r.locked ? 'Enregistrer les modifications' : 'Enregistrer l’appel'}</button></div>${r.locked ? '<p class="mut" style="font-size:.82rem;margin:.6rem 0 0">Vous pouvez corriger cette feuille à tout moment.</p>' : ''}`}
     <div id="rf"></div></div>` + jCard(o, e);
 }
 function vDem() {
-  const adm = ME.role === 'adm', list = DB.dem.filter(d => adm ? true : (d.type === 'reclam' || (d.type === 'copie' && (DB.aff.find(a => a.id === d.aff) || {}).p === ME.id)) && ME.role === 'prof').sort((a, b) => (a.statut === 'attente' ? 0 : 1) - (b.statut === 'attente' ? 0 : 1) || b.id - a.id);
-  return head(adm ? 'Demandes' : 'Réclamations', adm ? 'Justificatifs des étudiants et réclamations des enseignants' : 'Corrections de feuilles d’appel envoyées à l’administration') +
-    `<div class="card">${list.length ? `<div class="tw"><table><thead><tr><th>Type</th><th>Étudiant</th><th>Séance</th><th>Motif</th><th>Statut</th>${adm ? '<th></th>' : ''}</tr></thead><tbody>${list.map(d => { const s = SMAP[d.sid] || { prenom: '(étudiant supprimé)', nom: '', mat: '' }, x = d.key ? entriesOf(d.key) : null; return `<tr><td>${d.type === 'justif' ? 'Justificatif' : d.type === 'copie' ? 'Copie d’examen' : 'Réclamation'}${d.late ? '<br><span class="pill p-A">Hors délai</span>' : ''}</td><td>${esc(s.prenom)} ${esc(s.nom)}<br><span class="mut mono">${s.mat}</span></td><td>${x ? fmtD(x.date) + '<br><span class="mut">' + (x.e ? esc(x.e.m) : '') + '</span>' : d.aff ? esc((DB.aff.find(a => a.id === d.aff) || {}).m || '') : ''}</td><td class="wrap" style="min-width:12rem">${esc(d.motif)}</td><td><span class="pill ${d.statut === 'attente' ? 'p-w' : d.statut === 'acceptee' ? 'p-P' : 'p-A'}">${{ attente: 'En attente', acceptee: 'Acceptée', refusee: 'Refusée' }[d.statut]}</span></td>${adm ? `<td>${d.statut === 'attente' ? `<button class="btn sm pri" data-dec="${d.id}" data-v="acceptee">Accepter</button> <button class="btn sm" data-dec="${d.id}" data-v="refusee">Refuser</button>` : ''}</td>` : ''}</tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">Aucune demande.</div>'}</div>`;
+  const adm = ME.role !== 'prof', list = DB.dem.filter(d => adm ? true : demMine(d)).sort((a, b) => (a.statut === 'attente' ? 0 : 1) - (b.statut === 'attente' ? 0 : 1) || b.id - a.id);
+  return head('Demandes', adm ? 'Consultation : les justificatifs et demandes sont traités par chaque enseignant' : 'Justificatifs d’absence et demandes de vos étudiants') +
+    `<div class="card">${list.length ? `<div class="tw"><table><thead><tr><th>Type</th><th>Étudiant</th><th>Séance</th><th>Motif</th><th>Statut</th>${adm ? '' : '<th></th>'}</tr></thead><tbody>${list.map(d => { const s = SMAP[d.sid] || { prenom: '(étudiant supprimé)', nom: '', mat: '' }, x = d.key ? entriesOf(d.key) : null; return `<tr><td>${d.type === 'justif' ? 'Justificatif' : d.type === 'copie' ? 'Copie d’examen' : 'Réclamation'}${d.late ? '<br><span class="pill p-A">Hors délai</span>' : ''}</td><td>${esc(s.prenom)} ${esc(s.nom)}<br><span class="mut mono">${s.mat}</span></td><td>${x ? fmtD(x.date) + '<br><span class="mut">' + (x.e ? esc(x.e.m) : '') + '</span>' : d.aff ? esc((DB.aff.find(a => a.id === d.aff) || {}).m || '') : ''}</td><td class="wrap" style="min-width:12rem">${esc(d.motif)}</td><td><span class="pill ${d.statut === 'attente' ? 'p-w' : d.statut === 'acceptee' ? 'p-P' : 'p-A'}">${{ attente: 'En attente', acceptee: 'Acceptée', refusee: 'Refusée' }[d.statut]}</span></td>${adm ? '' : `<td>${d.statut === 'attente' ? `<button class="btn sm pri" data-dec="${d.id}" data-v="acceptee">Accepter</button> <button class="btn sm" data-dec="${d.id}" data-v="refusee">Refuser</button>` : ''}</td>`}</tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">Aucune demande.</div>'}</div>`;
 }
 /* ---------- actions ---------- */
 function bind() {
@@ -670,7 +672,7 @@ function bind() {
   const ss = $('#ssel'); if (ss) ss.onchange = () => { SEL = { ...(SEL || {}), k: ss.value }; render(); };
   m.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { const r = DB.rec[SEL.k]; r.st[b.dataset.st] = b.dataset.c; (r.src = r.src || {})[b.dataset.st] = 'man'; r.fresh = false; save(); const y = scrollY; render(); scrollTo(0, y); });
   const ap = $('#allp'); if (ap) ap.onclick = () => { const r = DB.rec[SEL.k], e = entriesOf(SEL.k); STUDENTS.filter(s => s.grp === e.g).forEach(s => { if (!r.st[s.id]) r.st[s.id] = 'P'; }); save(); render(); };
-  const lk = $('#lock'); if (lk) lk.onclick = () => { DB.rec[SEL.k].locked = true; save(); toast('Feuille d’appel enregistrée et verrouillée.'); render(); };
+  const lk = $('#lock'); if (lk) lk.onclick = () => { DB.rec[SEL.k].locked = true; save(); toast('Feuille d’appel enregistrée.'); render(); };
   m.querySelectorAll('[data-rec]').forEach(b => b.onclick = () => {
     const s = SMAP[b.dataset.rec]; $('#rf').innerHTML = `<form class="inline-form" id="rform"><b>Réclamation pour ${esc(s.prenom)} ${esc(s.nom)}</b><label class="fld">Motif<textarea id="rm" required placeholder="Expliquez l’erreur de saisie"></textarea></label><div class="tools-r"><button class="btn pri" type="submit">Envoyer</button><button class="btn" type="button" id="rc">Annuler</button></div></form>`;
     $('#rc').onclick = () => $('#rf').innerHTML = ''; $('#rm').focus();
@@ -682,7 +684,7 @@ function bind() {
     $('#jform').onsubmit = ev => { ev.preventDefault(); { const jt = $('#jt2').value, lt = jt === 'perso' || daysB(entriesOf(k).date, TODAY) > 2; DB.dem.push({ id: Date.now(), type: 'justif', jt, late: lt, sid: ME.sid, key: k, motif: $('#jm').value.trim(), statut: 'attente', date: TODAY }); if (lt) toast('Envoyé, mais hors délai (art. 43) : l’administration décidera.'); } save(); toast('Justificatif envoyé à l’administration.'); render(); };
   });
   m.querySelectorAll('[data-dec]').forEach(b => b.onclick = () => {
-    const d = DB.dem.find(x => x.id == b.dataset.dec); d.statut = b.dataset.v;
+    const d = DB.dem.find(x => x.id == b.dataset.dec); if (ME.role !== 'prof' || !demMine(d)) return; d.statut = b.dataset.v;
     if (d.statut === 'acceptee' && d.key && DB.rec[d.key]) DB.rec[d.key].st[d.sid] = d.type === 'justif' ? 'J' : 'P';
     save(); toast(d.statut === 'acceptee' ? 'Demande acceptée, la feuille d’appel est corrigée.' : 'Demande refusée.'); render();
   });
@@ -1237,7 +1239,6 @@ function notifs() {
     const st = perStudent(ME.sid); if (alertLevel(st)) n('Votre taux d’absence non justifiée est de ' + st.abs.toFixed(0) + '%', 'Pensez à déposer vos justificatifs', 'assiduite');
     const np = DB.aff.filter(a => a.g === SMAP[ME.sid].grp && DB.ev[a.id] && DB.ev[a.id].pub).length; if (np) n(np + ' module' + (np > 1 ? 's' : '') + ' avec notes publiées', 'Consulter mes notes', 'mesnotes', 'i');
   } else if (ME.role === 'adm') {
-    if (pending()) n(pending() + ' demande' + (pending() > 1 ? 's' : '') + ' à traiter', 'Justificatifs et réclamations', 'demandes');
     const na = DB.cat.filter(c => !c.dep).length; if (na) n(na + ' élément' + (na > 1 ? 's' : '') + ' sans département', 'À répartir par glisser-déposer', 'modules');
     if (late.length) n(late.length + ' élément' + (late.length > 1 ? 's' : '') + ' en retard', late.map(a => a.m).slice(0, 2).join(', '), 'modules');
     const al = STUDENTS.filter(s => alertLevel(perStudent(s.id)) === 'A').length; if (al) n(al + ' étudiant' + (al > 1 ? 's' : '') + ' au-dessus du seuil d’absence', 'Voir les étudiants', 'etudiants');
@@ -1862,7 +1863,7 @@ async function loadState() {
   TS = r.ts; return true;
 }
 function syncSoon() { dirty = true; clearTimeout(pushT); pushT = setTimeout(pushNow, 600); }
-let PERR = '';
+let PERR = '', SEEDING = false;
 async function pushNow() {
   if (!SYNC || !ME) return true; if (pushing) { syncSoon(); return false; } pushing = true; dirty = false; setSync('busy');
   try {
@@ -1871,7 +1872,7 @@ async function pushNow() {
     LAST.forEach((s, key) => { if (!cur.has(key)) { const [c, k] = key.split(SEP); ops.push({ c, k, v: null }); upd.push([key, null]); } });
     if (!ops.length) { setSync('ok'); return true; }
     let rej = 0;
-    for (let i = 0; i < ops.length; i += 80) { let r = null; for (let t = 0; t < 3; t++) { r = await api('/api/push', { method: 'POST', body: { ops: ops.slice(i, i + 80) } }); if (r && (r.ok || r.status === 401)) break; await new Promise(z => setTimeout(z, 800)); } if (!r || !r.ok) { if (r && r.status === 401) { sessionLost(); return false; } setSync('off'); PERR = r ? 'HTTP ' + r.status + (r.error ? ' – ' + r.error : '') : 'réseau injoignable'; toast('Enregistrement impossible : ' + PERR + '. Nouvel essai…'); dirty = true; return false; } rej += (r.rejected || []).length; }
+    for (let i = 0; i < ops.length; i += 80) { let r = null; for (let t = 0; t < 3; t++) { r = await api('/api/push', { method: 'POST', body: { ops: ops.slice(i, i + 80), seed: SEEDING } }); if (r && (r.ok || r.status === 401)) break; await new Promise(z => setTimeout(z, 800)); } if (!r || !r.ok) { if (r && r.status === 401) { sessionLost(); return false; } setSync('off'); PERR = r ? 'HTTP ' + r.status + (r.error ? ' – ' + r.error : '') : 'réseau injoignable'; toast('Enregistrement impossible : ' + PERR + '. Nouvel essai…'); dirty = true; return false; } rej += (r.rejected || []).length; }
     upd.forEach(([k, s]) => s === null ? LAST.delete(k) : LAST.set(k, s)); setSync('ok'); return true;
     if (rej) { toast('Certaines modifications ne sont pas autorisées pour votre compte et ont été annulées.'); await loadState(); render(); }
   } finally { pushing = false; if (dirty) setTimeout(syncSoon, 3000); }
@@ -2023,7 +2024,7 @@ document.addEventListener('change', async e => {
   const f = e.target; if (f.id !== 'bkfile' || !SYNC || !ME || ME.role !== 'adm' || !f.files[0]) return;
   try { const j = JSON.parse(await f.files[0].text()), d = j && j.db; if (!d || !Array.isArray(d.stu) || !Array.isArray(d.cls)) throw 0;
     if (!confirm('Remplacer toutes les données actuelles par cette sauvegarde (' + d.stu.length + ' étudiants) ?')) { f.value = ''; return; }
-    DB = Object.assign({ rec: {}, dem: [], aff: [], jr: [], ev: {}, cls: [], stu: [], edt: [], prof: {}, salles: [], dispo: {}, cat: [], cal: seedCal(), pref: {} }, d); rebuildGlobals(); save(); toast('Sauvegarde restaurée.'); render();
+    DB = Object.assign({ rec: {}, dem: [], aff: [], jr: [], ev: {}, cls: [], stu: [], edt: [], prof: {}, salles: [], dispo: {}, cat: [], cal: seedCal(), pref: {} }, d); rebuildGlobals(); clearTimeout(pushT); SEEDING = true; try { for (let t = 0; t < 4; t++) { while (pushing) await new Promise(r => setTimeout(r, 300)); if (await pushNow()) break; await new Promise(r => setTimeout(r, 1500)); } } finally { SEEDING = false; } toast('Sauvegarde restaurée.'); render();
   } catch (x) { toast('Fichier de sauvegarde invalide.'); f.value = ''; }
 });
 document.addEventListener('click', async e => {
@@ -2032,7 +2033,7 @@ document.addEventListener('click', async e => {
   if (b.id === 'accstu') { const have = new Set((Array.isArray(USL) ? USL : []).map(u => u.login)), rows = STUDENTS.filter(s => !have.has(String(s.mat).toUpperCase())).map(s => ({ role: 'etu', login: s.mat, name: s.prenom + ' ' + s.nom, ref: s.id })); b.disabled = true; const r = await api('/api/users/import', { method: 'POST', body: { rows } }); if (!r || !r.ok) { b.disabled = false; return toast('Échec de la création.'); } const cls = Object.fromEntries(STUDENTS.map(s => [String(s.mat).toUpperCase(), s.grp])); kdl('Comptes-etudiants.xlsx', [['identifiant (matricule)', 'nom', 'classe', 'mot de passe initial'], ...r.created.map(c => [c.login, c.name, cls[c.login] || '', c.password])]); USL = null; toast(r.created.length + ' comptes créés. Remettez les mots de passe aux étudiants.'); render(); }
   if (b.dataset.ureset) { if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Confirmer'; return; } const r = await api('/api/users/reset', { method: 'POST', body: { login: b.dataset.ureset } }); if (!r || !r.ok) return toast((r && r.error) || 'Échec.'); kdl('Mot-de-passe-' + slug(r.login) + '.xlsx', [['identifiant', 'mot de passe initial'], [r.login, r.password]]); toast('Nouveau mot de passe pour ' + r.login + ' : ' + r.password); USL = null; render(); }
   if (b.id === 'loaddemo') { if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Confirmer le chargement'; return; } b.disabled = true; DB = JSON.parse(JSON.stringify(DEMO_DB)); DB.pref = {}; rebuildGlobals(); clearTimeout(pushT); b.textContent = 'Enregistrement des données…';
-    let okp = false; for (let t = 0; t < 4 && !okp; t++) { while (pushing) await new Promise(r => setTimeout(r, 300)); okp = await pushNow(); if (!okp) await new Promise(r => setTimeout(r, 1500)); }
+    let okp = false; SEEDING = true; try { for (let t = 0; t < 4 && !okp; t++) { while (pushing) await new Promise(r => setTimeout(r, 300)); okp = await pushNow(); if (!okp) await new Promise(r => setTimeout(r, 1500)); } } finally { SEEDING = false; }
     const chk = okp ? await api('/api/state') : null, nIt = chk && chk.items ? Object.keys(chk.items).length : 0; if (okp && !(chk && chk.ok)) PERR = 'lecture /api/state : ' + (chk ? 'HTTP ' + chk.status + (chk.error ? ' – ' + chk.error : '') : 'réseau');
     if (!okp || nIt < 500) { b.disabled = false; b.textContent = 'Réessayer le chargement'; b.dataset.armed = ''; return toast('Les données de démonstration n’ont pas été enregistrées sur le serveur (' + nIt + ' éléments reçus). Cause : ' + (PERR || 'lecture du serveur impossible') + '. Réessayez ; si cela se répète, envoyez-moi ce message.'); }
     const rows = [...Object.entries(DB.prof).map(([id, p]) => ({ role: 'prof', login: id, name: p.nom, dep: p.dep, ref: id })), ...Object.entries(USERS).filter(([, u]) => u.role === 'chef').map(([id, u]) => ({ role: 'chef', login: id, name: 'Chef ' + u.dep, dep: u.dep, ref: id })), ...STUDENTS.map(s => ({ role: 'etu', login: s.mat, name: s.prenom + ' ' + s.nom, ref: s.id }))].map(r => ({ ...r, password: DEMO_PW }));
